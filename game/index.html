@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Harbor — Spot the Difference</title>
+<style>
+  :root{
+    --ink:#f7ead2; --dim:#c9b48f; --panel:#1d2440; --panel2:#141a30;
+    --gold:#f2b544; --teal:#39d0c4; --rose:#ff6b81; --line:#3a4470;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1100px 500px at 80% -10%, #4a3566 0%, transparent 60%),
+      radial-gradient(900px 600px at 0% 110%, #123a4d 0%, transparent 55%),
+      linear-gradient(180deg,#10142a 0%,#0b0f22 100%);
+    min-height:100vh;
+  }
+  .wrap{max-width:1280px;margin:0 auto;padding:18px 20px 14px}
+  header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+  h1{
+    margin:0;font-size:34px;letter-spacing:.04em;font-weight:800;
+    background:linear-gradient(90deg,#ffd98a,#f2b544 45%,#ff8a5c);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .tagline{color:var(--dim);font-size:15px}
+  .hud{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    margin:14px 0 12px;padding:10px 14px;
+    background:linear-gradient(180deg,var(--panel),var(--panel2));
+    border:1px solid var(--line);border-radius:14px;
+    box-shadow:0 10px 30px rgba(0,0,0,.35);
+  }
+  .stat{display:flex;flex-direction:column;min-width:86px}
+  .stat .k{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+  .stat .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
+  .stat .v small{font-size:13px;color:var(--dim);font-weight:600}
+  .pips{display:flex;gap:4px;margin-top:5px}
+  .pip{width:16px;height:8px;border-radius:4px;background:#2c3560;border:1px solid var(--line)}
+  .pip.on{background:linear-gradient(90deg,var(--gold),#ff8a5c);border-color:#8a5a1d}
+  .spacer{flex:1}
+  button{
+    font:inherit;font-weight:700;cursor:pointer;border-radius:999px;
+    padding:10px 18px;border:1px solid transparent;transition:transform .08s,filter .15s;
+  }
+  button:hover{filter:brightness(1.1)} button:active{transform:translateY(1px)}
+  button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+  #hintBtn{background:linear-gradient(180deg,#ffd98a,var(--gold));color:#4a2c00}
+  #hintBtn:disabled{opacity:.45;cursor:default}
+  #restartBtn{background:transparent;color:var(--ink);border-color:var(--line)}
+  .stage{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  figure{margin:0}
+  .frame{
+    position:relative;border-radius:16px;overflow:hidden;
+    border:1px solid var(--line);
+    box-shadow:0 18px 44px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.04);
+    background:#0d1230;
+  }
+  canvas{display:block;width:100%;height:auto;cursor:crosshair}
+  figcaption{
+    display:flex;justify-content:space-between;padding:7px 4px 0;
+    color:var(--dim);font-size:13px;letter-spacing:.06em;text-transform:uppercase;
+  }
+  .shake{animation:shake .32s ease}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}55%{transform:translateX(5px)}80%{transform:translateX(-3px)}}
+  #message{min-height:24px;margin:10px 2px 0;font-size:16px;color:var(--ink)}
+  #message b{color:var(--gold)}
+  footer{color:var(--dim);font-size:13px;margin-top:4px}
+  kbd{
+    background:#232b4d;border:1px solid var(--line);border-bottom-width:2px;
+    border-radius:5px;padding:0 6px;font-family:inherit;font-size:12px;color:var(--ink);
+  }
+  #winCard{
+    position:absolute;inset:0;display:none;place-items:center;z-index:5;
+    background:radial-gradient(600px 340px at 50% 45%, rgba(20,16,48,.55), rgba(8,10,26,.82));
+    border-radius:16px;
+  }
+  #winCard.show{display:grid}
+  .card{
+    text-align:center;padding:34px 48px;border-radius:20px;
+    background:linear-gradient(180deg,#232b52,#161c38);
+    border:1px solid #6b5a2e;box-shadow:0 24px 60px rgba(0,0,0,.6);
+  }
+  .card h2{margin:0 0 6px;font-size:40px;color:var(--gold);letter-spacing:.03em}
+  .card p{margin:4px 0;color:var(--dim);font-size:16px}
+  .card .big{font-size:26px;color:var(--ink);font-weight:800}
+  .card button{margin-top:16px;background:linear-gradient(180deg,#ffd98a,var(--gold));color:#4a2c00}
+  @media (max-width:760px){
+    .stage{grid-template-columns:1fr}
+    h1{font-size:26px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Lantern Harbor</h1>
+    <span class="tagline">Two paintings of the same harbor at dusk — ten details don't match. Find them all.</span>
+  </header>
+
+  <div class="hud" role="status" aria-label="Game status">
+    <div class="stat"><span class="k">Found</span><span class="v"><span id="foundCount">0</span><small> / 10</small></span></div>
+    <div class="stat"><span class="k">Still hidden</span><span class="v" id="leftCount">10</span></div>
+    <div class="stat"><span class="k">Time</span><span class="v" id="clock">0:00</span></div>
+    <div class="stat"><span class="k">Mistakes</span><span class="v" id="missCount">0</span></div>
+    <div class="stat"><span class="k">Score</span><span class="v" id="score">0</span></div>
+    <div class="stat"><span class="k">Progress</span><div class="pips" id="pips" aria-hidden="true"></div></div>
+    <div class="spacer"></div>
+    <button id="hintBtn" type="button">Hint (<span id="hintsLeft">3</span>)</button>
+    <button id="restartBtn" type="button">Restart</button>
+  </div>
+
+  <div class="stage" id="stage">
+    <figure>
+      <div class="frame" id="frame0">
+        <canvas id="cv0" width="640" height="540" role="img"
+          aria-label="Left painting: a harbor at dusk with a lighthouse, clock tower, café and boats"></canvas>
+      </div>
+      <figcaption><span>Harbor — west canvas</span><span>click either side</span></figcaption>
+    </figure>
+    <figure>
+      <div class="frame" id="frame1">
+        <canvas id="cv1" width="640" height="540" role="img"
+          aria-label="Right painting: the same harbor at dusk, with ten details changed"></canvas>
+      </div>
+      <figcaption><span>Harbor — east canvas</span><span>10 differences</span></figcaption>
+    </figure>
+
+    <div id="winCard" role="dialog" aria-label="You win">
+      <div class="card">
+        <h2>Harbor complete</h2>
+        <p>Every last detail spotted.</p>
+        <p class="big" id="winLine">Time 0:00 · Score 0</p>
+        <p id="winDetail"></p>
+        <button id="againBtn" type="button">Paint it again</button>
+      </div>
+    </div>
+  </div>
+
+  <p id="message" aria-live="polite">Click a spot that differs between the two paintings. A wrong guess costs <b>+5 seconds</b>.</p>
+  <footer>
+    Mouse: click either painting &nbsp;·&nbsp; Keyboard: <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move the brass ring,
+    <kbd>Tab</kbd> switch canvas, <kbd>Enter</kbd> guess, <kbd>H</kbd> hint, <kbd>R</kbd> restart
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* Lantern Harbor — a spot-the-difference diptych.
+   Both canvases are painted from the same scene description; a handful of
+   details branch on which side is being drawn, and those branches are the
+   ten planted differences listed in SPOTS. */
+
+const W = 640, H = 540;
+const panels = [document.getElementById("cv0"), document.getElementById("cv1")];
+const ctxs = panels.map(c => c.getContext("2d"));
+
+/* The ten planted differences, in scene coordinates. r is the click radius. */
+const SPOTS = [
+  { id:"moon",    label:"the moon changed phase",        x:542, y:76,  r:40 },
+  { id:"birds",   label:"extra birds joined the flock",  x:262, y:66,  r:38 },
+  { id:"balloon", label:"the balloon changed colour",    x:196, y:104, r:36 },
+  { id:"beam",    label:"the lighthouse beam switched on", x:150, y:158, r:44 },
+  { id:"clock",   label:"the clock tells a different time", x:320, y:206, r:36 },
+  { id:"cat",     label:"the rooftop cat wandered off",  x:452, y:240, r:34 },
+  { id:"window",  label:"a window went dark",            x:455, y:312, r:32 },
+  { id:"sign",    label:"the café sign was repainted",   x:172, y:334, r:40 },
+  { id:"sail",    label:"the sail was re-striped",       x:498, y:412, r:42 },
+  { id:"lantern", label:"a dock lantern went out",       x:96,  y:452, r:34 },
+];
+
+/* ---------- deterministic pseudo-random, so both sides share the texture ---------- */
+function rng(seed){
+  let s = seed >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+const stars = (() => { const r = rng(7101), out = [];
+  for (let i = 0; i < 90; i++) out.push({ x:r()*W, y:r()*215, s:.6 + r()*1.7, tw:r()*6.28 });
+  return out; })();
+const sparkles = (() => { const r = rng(4242), out = [];
+  for (let i = 0; i < 130; i++) out.push({ x:r()*W, y:392 + r()*140, w:5 + r()*22, ph:r()*6.28 });
+  return out; })();
+const litWindows = (() => { const r = rng(90210), out = [];
+  for (let i = 0; i < 46; i++) out.push(r() > .42);
+  return out; })();
+
+/* ---------- painting helpers ---------- */
+function poly(g, pts, fill){
+  g.beginPath();
+  pts.forEach(([x,y], i) => i ? g.lineTo(x,y) : g.moveTo(x,y));
+  g.closePath(); g.fillStyle = fill; g.fill();
+}
+function disc(g, x, y, r, fill){
+  g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fillStyle = fill; g.fill();
+}
+function box(g, x, y, w, h, fill){ g.fillStyle = fill; g.fillRect(x, y, w, h); }
+function glow(g, x, y, r, inner){
+  const gr = g.createRadialGradient(x, y, 0, x, y, r);
+  gr.addColorStop(0, inner); gr.addColorStop(1, "rgba(255,180,80,0)");
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
+}
+
+/* ---------- the scene ----------
+   `east` is true for the right-hand canvas; every `east ? … : …` branch
+   below is one of the ten differences. */
+function paint(g, east, t){
+  /* dusk sky */
+  const sky = g.createLinearGradient(0, 0, 0, 400);
+  sky.addColorStop(0, "#1b2050"); sky.addColorStop(.45, "#4b2f63");
+  sky.addColorStop(.78, "#b6546a"); sky.addColorStop(1, "#f59a5c");
+  box(g, 0, 0, W, 400, sky);
+  glow(g, 320, 392, 330, "rgba(255,150,80,.35)");
+
+  for (const st of stars){
+    g.globalAlpha = .35 + .55 * Math.abs(Math.sin(t * .7 + st.tw)) * (1 - st.y / 260);
+    disc(g, st.x, st.y, st.s, "#ffeecf");
+  }
+  g.globalAlpha = 1;
+
+  /* difference 1 — moon: crescent west, full east */
+  glow(g, 542, 76, 74, "rgba(255,236,190,.5)");
+  if (east){
+    disc(g, 542, 76, 27, "#f7ead0");
+    disc(g, 532, 66, 6, "#e3d3ae"); disc(g, 552, 86, 4.5, "#e3d3ae"); disc(g, 546, 60, 3.4, "#e8d9b8");
+  } else {
+    disc(g, 542, 76, 27, "#f7ead0");
+    disc(g, 556, 66, 23, "#2a2a5c");
+  }
+
+  /* difference 2 — birds: three west, five east */
+  g.strokeStyle = "#241a3e"; g.lineWidth = 2.4; g.lineCap = "round";
+  const flock = east
+    ? [[232,58],[262,48],[292,60],[246,82],[280,84]]
+    : [[238,60],[266,50],[292,62]];
+  for (const [bx,by] of flock){
+    const flap = Math.sin(t * 3 + bx) * 2.5;
+    g.beginPath();
+    g.moveTo(bx - 9, by + flap); g.quadraticCurveTo(bx - 3, by - 4, bx, by);
+    g.quadraticCurveTo(bx + 3, by - 4, bx + 9, by + flap);
+    g.stroke();
+  }
+
+  /* difference 3 — balloon colour */
+  const bob = Math.sin(t * .9) * 4;
+  const balloonBody = east ? "#2fb8ac" : "#e84a5f";
+  const balloonBand = east ? "#f2b544" : "#ffd98a";
+  glow(g, 196, 96 + bob, 52, east ? "rgba(57,208,196,.28)" : "rgba(255,107,129,.3)");
+  g.beginPath(); g.ellipse(196, 96 + bob, 25, 30, 0, 0, 6.2832);
+  g.fillStyle = balloonBody; g.fill();
+  g.beginPath(); g.ellipse(196, 96 + bob, 10, 30, 0, 0, 6.2832);
+  g.fillStyle = balloonBand; g.fill();
+  g.beginPath(); g.ellipse(187, 84 + bob, 6, 11, -.5, 0, 6.2832);
+  g.fillStyle = "rgba(255,255,255,.4)"; g.fill();
+  g.strokeStyle = "#2a2138"; g.lineWidth = 1.6;
+  g.beginPath();
+  g.moveTo(188, 122 + bob); g.lineTo(191, 138 + bob);
+  g.moveTo(204, 122 + bob); g.lineTo(201, 138 + bob);
+  g.stroke();
+  box(g, 189, 138 + bob, 14, 10, "#8a5a33");
+
+  /* far hills */
+  poly(g, [[0,318],[90,262],[180,300],[300,252],[430,302],[540,266],[640,306],[640,400],[0,400]], "#3a2c58");
+  poly(g, [[0,352],[120,308],[260,344],[400,306],[520,344],[640,320],[640,400],[0,400]], "#2b2148");
+
+  /* lighthouse on its rock, left */
+  poly(g, [[18,392],[52,330],[104,330],[132,392]], "#221a3e");
+  const towerGrad = g.createLinearGradient(58, 0, 96, 0);
+  towerGrad.addColorStop(0, "#e8ddc8"); towerGrad.addColorStop(1, "#b8a888");
+  poly(g, [[62,332],[68,196],[88,196],[94,332]], towerGrad);
+  poly(g, [[65,292],[91,292],[92.5,318],[63.5,318]], "#c2434f");
+  poly(g, [[66.5,240],[89.5,240],[90.5,264],[65.5,264]], "#c2434f");
+  box(g, 64, 184, 28, 14, "#241a3e");
+  /* difference 4 — beam only on the east canvas */
+  if (east){
+    const beam = g.createLinearGradient(84, 172, 300, 150);
+    beam.addColorStop(0, "rgba(255,226,150,.75)"); beam.addColorStop(1, "rgba(255,226,150,0)");
+    poly(g, [[84,164],[308,120],[308,196],[84,182]], beam);
+    glow(g, 78, 173, 46, "rgba(255,220,140,.85)");
+    disc(g, 78, 173, 8, "#ffe9a8");
+  } else {
+    disc(g, 78, 173, 8, "#7a6a52");
+  }
+  poly(g, [[62,164],[78,146],[94,164]], "#241a3e");
+  disc(g, 78, 143, 3.4, "#f2b544");
+
+  /* rooftops row */
+  const houses = [
+    { x:118, w:64, top:286, wall:"#4a3358", roof:"#2a1e42" },
+    { x:182, w:58, top:264, wall:"#573a52", roof:"#301f3e" },
+    { x:240, w:56, top:292, wall:"#42305c", roof:"#281c40" },
+    { x:348, w:60, top:276, wall:"#51365a", roof:"#2c1f44" },
+    { x:408, w:62, top:258, wall:"#46325e", roof:"#2a1e42" },
+    { x:470, w:58, top:288, wall:"#573a52", roof:"#301f3e" },
+    { x:528, w:66, top:268, wall:"#42305c", roof:"#281c40" },
+    { x:594, w:46, top:296, wall:"#4a3358", roof:"#2a1e42" },
+  ];
+  let wi = 0;
+  for (const hs of houses){
+    box(g, hs.x, hs.top, hs.w, 388 - hs.top, hs.wall);
+    poly(g, [[hs.x - 5, hs.top],[hs.x + hs.w/2, hs.top - 30],[hs.x + hs.w + 5, hs.top]], hs.roof);
+    for (let row = 0; row < 3; row++){
+      for (let col = 0; col < 2; col++){
+        const wx = hs.x + 11 + col * (hs.w - 32), wy = hs.top + 16 + row * 30;
+        if (wy > 362) { wi++; continue; }
+        const lit = litWindows[wi++ % litWindows.length];
+        box(g, wx, wy, 13, 17, lit ? "#ffca7a" : "#241c40");
+        if (lit) glow(g, wx + 6, wy + 8, 17, "rgba(255,190,100,.35)");
+        box(g, wx + 5.5, wy, 2, 17, "rgba(36,26,62,.55)");
+      }
+    }
+  }
+
+  /* difference 7 — one particular window, lit west / dark east
+     (drawn over the house at x=408 so it reads as part of that façade) */
+  if (east){
+    box(g, 448, 303, 15, 19, "#1d1736");
+  } else {
+    box(g, 448, 303, 15, 19, "#ffd98a");
+    glow(g, 455, 312, 26, "rgba(255,200,110,.55)");
+    box(g, 454, 303, 2.4, 19, "rgba(90,50,20,.7)");
+    box(g, 448, 311, 15, 2.4, "rgba(90,50,20,.7)");
+  }
+
+  /* clock tower, centre */
+  box(g, 296, 226, 48, 162, "#5a3d54");
+  poly(g, [[290,226],[320,182],[350,226]], "#2c1f44");
+  disc(g, 320, 178, 4, "#f2b544");
+  box(g, 296, 226, 48, 8, "#6e4a5e");
+  glow(g, 320, 206, 44, "rgba(255,214,140,.4)");
+  disc(g, 320, 206, 24, "#f7ead0");
+  g.beginPath(); g.arc(320, 206, 24, 0, 6.2832);
+  g.strokeStyle = "#8a5a33"; g.lineWidth = 3.4; g.stroke();
+  for (let i = 0; i < 12; i++){
+    const a = i * Math.PI / 6;
+    disc(g, 320 + Math.sin(a) * 19, 206 - Math.cos(a) * 19, 1.7, "#5a3d2e");
+  }
+  /* difference 5 — the hands: 7:05 west, 9:20 east */
+  const hourA = (east ? 9.33 : 7.08) * Math.PI / 6;
+  const minA  = (east ? 20 : 5) * Math.PI / 30;
+  g.strokeStyle = "#33241e"; g.lineCap = "round";
+  g.lineWidth = 4; g.beginPath(); g.moveTo(320, 206);
+  g.lineTo(320 + Math.sin(hourA) * 12, 206 - Math.cos(hourA) * 12); g.stroke();
+  g.lineWidth = 2.8; g.beginPath(); g.moveTo(320, 206);
+  g.lineTo(320 + Math.sin(minA) * 18, 206 - Math.cos(minA) * 18); g.stroke();
+  disc(g, 320, 206, 3, "#c2434f");
+  box(g, 312, 300, 16, 30, "#2c1f44");
+  g.beginPath(); g.arc(320, 300, 8, Math.PI, 0); g.fillStyle = "#2c1f44"; g.fill();
+  box(g, 314, 352, 12, 16, "#ffca7a");
+
+  /* difference 6 — rooftop cat, present west only */
+  if (!east){
+    g.fillStyle = "#171126";
+    g.beginPath(); g.ellipse(452, 240, 13, 8, 0, 0, 6.2832); g.fill();       // body
+    disc(g, 464, 230, 6.4, "#171126");                                       // head
+    poly(g, [[459,226],[460,218],[464,224]], "#171126");                     // ears
+    poly(g, [[465,224],[469,218],[470,226]], "#171126");
+    g.strokeStyle = "#171126"; g.lineWidth = 3.4; g.lineCap = "round";
+    g.beginPath(); g.moveTo(440, 238);
+    g.quadraticCurveTo(428, 230, 431, 216 + Math.sin(t * 2.2) * 2); g.stroke(); // tail
+    disc(g, 466, 229, 1.1, "#ffd98a");                                       // eye glint
+  }
+
+  /* café awning + difference 8 — sign wording/colour */
+  poly(g, [[128,352],[216,352],[206,366],[138,366]], "#a03a4c");
+  for (let i = 0; i < 5; i++)
+    poly(g, [[138 + i*15, 366],[146 + i*15, 366],[143 + i*15, 372]], "#a03a4c");
+  box(g, 140, 366, 26, 22, "#ffca7a"); box(g, 178, 366, 26, 22, "#ffca7a");
+  glow(g, 172, 376, 40, "rgba(255,190,100,.4)");
+  const signFill = east ? "#7a2e4e" : "#274b5c";
+  box(g, 132, 322, 80, 24, signFill);
+  g.strokeStyle = east ? "#ff9db0" : "#ffd98a"; g.lineWidth = 2;
+  g.strokeRect(135, 325, 74, 18);
+  g.fillStyle = east ? "#ffd3dc" : "#ffe9b0";
+  g.font = "700 15px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(east ? "TEA ROOM" : "CAFÉ", 172, 335);
+
+  /* quay */
+  box(g, 0, 386, W, 12, "#241a3e");
+  box(g, 0, 386, W, 3, "#4a3a63");
+
+  /* water */
+  const sea = g.createLinearGradient(0, 398, 0, H);
+  sea.addColorStop(0, "#7a4460"); sea.addColorStop(.25, "#3d3266"); sea.addColorStop(1, "#131a3e");
+  box(g, 0, 398, W, H - 398, sea);
+  glow(g, 542, 430, 90, "rgba(255,230,180,.28)");
+  glow(g, 320, 420, 150, "rgba(255,150,90,.22)");
+  for (const sp of sparkles){
+    const a = .12 + .3 * Math.abs(Math.sin(t * 1.4 + sp.ph));
+    g.globalAlpha = a;
+    box(g, sp.x + Math.sin(t + sp.ph) * 3, sp.y, sp.w, 2, "#ffd9a0");
+  }
+  g.globalAlpha = 1;
+  /* moon glitter column */
+  for (let i = 0; i < 16; i++){
+    const yy = 404 + i * 8, ww = 14 + i * 3.2;
+    g.globalAlpha = .34 - i * .016;
+    box(g, 542 - ww/2 + Math.sin(t * 2 + i * 1.7) * 5, yy, ww, 2.4, "#ffeecf");
+  }
+  g.globalAlpha = 1;
+
+  /* small rowboat, left */
+  const rb = Math.sin(t * 1.3) * 2;
+  poly(g, [[150,462 + rb],[226,462 + rb],[212,482 + rb],[164,482 + rb]], "#6e3a34");
+  box(g, 150, 458 + rb, 76, 6, "#8a4f3a");
+  g.strokeStyle = "#4a2c20"; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(188, 458 + rb); g.lineTo(188, 424 + rb); g.stroke();
+  disc(g, 188, 420 + rb, 5, "#ffca7a");
+  glow(g, 188, 420 + rb, 26, "rgba(255,200,110,.6)");
+
+  /* sailboat, right — difference 9: stripe colour */
+  const sb = Math.sin(t * 1.1 + 2) * 2.4;
+  g.strokeStyle = "#33241e"; g.lineWidth = 3.6;
+  g.beginPath(); g.moveTo(498, 448 + sb); g.lineTo(498, 356 + sb); g.stroke();
+  poly(g, [[502,362 + sb],[502,442 + sb],[548,442 + sb]], "#f2e6cf");
+  const stripe = east ? "#2e6fb8" : "#c2434f";
+  poly(g, [[502,398 + sb],[502,416 + sb],[530,416 + sb],[518,398 + sb]], stripe);
+  poly(g, [[494,372 + sb],[494,442 + sb],[458,442 + sb]], "#e2d2b4");
+  poly(g, [[498,356 + sb],[498,368 + sb],[516,362 + sb]], "#f2b544");
+  poly(g, [[452,448 + sb],[552,448 + sb],[536,470 + sb],[468,470 + sb]], "#274b5c");
+  box(g, 452, 444 + sb, 100, 7, "#8a5a33");
+  disc(g, 486, 459 + sb, 4, "#ffca7a"); disc(g, 512, 459 + sb, 4, "#ffca7a");
+
+  /* foreground dock with lantern posts */
+  box(g, 0, 506, W, 34, "#1c1430");
+  for (let x = 6; x < W; x += 46) box(g, x, 506, 3, 34, "#120c22");
+  box(g, 0, 506, W, 4, "#3a2a52");
+  const posts = [96, 262, 428, 586];
+  posts.forEach((px, i) => {
+    box(g, px - 3, 446, 6, 64, "#241a3e");
+    box(g, px - 11, 440, 22, 5, "#241a3e");
+    /* difference 10 — the first lantern is lit west, dark east */
+    const lit = !(east && i === 0);
+    if (lit){
+      glow(g, px, 452, 40, "rgba(255,196,100,.65)");
+      box(g, px - 7, 445, 14, 15, "#ffd98a");
+      box(g, px - 7, 445, 14, 3, "#8a5a33");
+      g.globalAlpha = .3; box(g, px - 4, 486, 8, 18, "#ffca7a"); g.globalAlpha = 1;
+    } else {
+      box(g, px - 7, 445, 14, 15, "#2c2444");
+      box(g, px - 7, 445, 14, 3, "#171126");
+    }
+  });
+
+  /* soft vignette */
+  const vg = g.createRadialGradient(320, 270, 240, 320, 270, 470);
+  vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(6,4,20,.42)");
+  box(g, 0, 0, W, H, vg);
+}
+
+/* ---------- game state ---------- */
+const params = new URLSearchParams(location.search);
+const preset = ["found","time","miss","hint","cross","win"].some(k => params.has(k));
+
+const state = {
+  found: new Set(),
+  misses: 0,
+  score: 0,
+  combo: 0,
+  hintsLeft: 3,
+  hintSpot: null,       // spot id currently ringed by a hint
+  hintUntil: 0,
+  cross: null,          // {panel,x,y,until} wrong-guess marker
+  over: false,
+  baseSeconds: 0,       // clock value when the timer (re)started
+  startedAt: performance.now(),
+  penalty: 0,           // +5s per mistake, folded into the clock
+  clockRunning: true,
+};
+
+function elapsed(){
+  const live = state.clockRunning ? (performance.now() - state.startedAt) / 1000 : 0;
+  return Math.floor(state.baseSeconds + live + state.penalty);
+}
+function fmt(s){ return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+
+/* ---------- sound (tiny WebAudio chimes, created on first gesture) ---------- */
+let audio = null;
+function tone(freq, dur, type, gain, when){
+  if (!audio) return;
+  const t0 = audio.currentTime + (when || 0);
+  const osc = audio.createOscillator(), g = audio.createGain();
+  osc.type = type || "sine"; osc.frequency.value = freq;
+  g.gain.setValueAtTime(gain || .12, t0);
+  g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+  osc.connect(g).connect(audio.destination);
+  osc.start(t0); osc.stop(t0 + dur);
+}
+function ensureAudio(){
+  if (!audio){
+    try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audio = null; }
+  }
+  if (audio && audio.state === "suspended") audio.resume();
+}
+
+/* ---------- HUD ---------- */
+const $ = id => document.getElementById(id);
+const pipsEl = $("pips");
+for (let i = 0; i < SPOTS.length; i++){
+  const d = document.createElement("div"); d.className = "pip"; pipsEl.appendChild(d);
+}
+function refreshHud(){
+  $("foundCount").textContent = state.found.size;
+  $("leftCount").textContent = SPOTS.length - state.found.size;
+  $("missCount").textContent = state.misses;
+  $("score").textContent = state.score;
+  $("hintsLeft").textContent = state.hintsLeft;
+  $("hintBtn").disabled = state.hintsLeft <= 0 || state.over;
+  [...pipsEl.children].forEach((el, i) => el.classList.toggle("on", i < state.found.size));
+}
+function say(html){ $("message").innerHTML = html; }
+
+/* ---------- markers drawn over the painting ---------- */
+function ring(g, x, y, r, colour, width, dash){
+  g.beginPath(); g.arc(x, y, r, 0, 6.2832);
+  g.strokeStyle = colour; g.lineWidth = width;
+  g.setLineDash(dash || []); g.stroke(); g.setLineDash([]);
+}
+function drawOverlays(g, panel, t){
+  for (const spot of SPOTS){
+    if (!state.found.has(spot.id)) continue;
+    glow(g, spot.x, spot.y, spot.r + 14, "rgba(57,208,196,.30)");
+    ring(g, spot.x, spot.y, spot.r * .82, "#39d0c4", 3.4);
+    ring(g, spot.x, spot.y, spot.r * .82 + 6, "rgba(255,217,138,.9)", 1.8);
+    disc(g, spot.x + spot.r * .58, spot.y - spot.r * .58, 10, "#39d0c4");
+    g.strokeStyle = "#0b2e2a"; g.lineWidth = 2.6; g.lineCap = "round";
+    const cx = spot.x + spot.r * .58, cy = spot.y - spot.r * .58;
+    g.beginPath(); g.moveTo(cx - 4.5, cy); g.lineTo(cx - 1.2, cy + 3.6); g.lineTo(cx + 5, cy - 3.8); g.stroke();
+  }
+  if (state.hintSpot){
+    const spot = SPOTS.find(s => s.id === state.hintSpot);
+    if (spot && !state.found.has(spot.id)){
+      const pulse = spot.r + 8 + Math.sin(t * 4.4) * 5;
+      glow(g, spot.x, spot.y, pulse + 22, "rgba(242,181,68,.4)");
+      ring(g, spot.x, spot.y, pulse, "#f2b544", 3.6, [9, 7]);
+    }
+  }
+  if (state.cross && state.cross.panel === panel){
+    const { x, y } = state.cross;
+    g.strokeStyle = "#ff5468"; g.lineWidth = 5; g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(x - 13, y - 13); g.lineTo(x + 13, y + 13);
+    g.moveTo(x + 13, y - 13); g.lineTo(x - 13, y + 13);
+    g.stroke();
+    ring(g, x, y, 21, "rgba(255,84,104,.75)", 2.4);
+  }
+  if (cursor.visible && cursor.panel === panel && !state.over){
+    glow(g, cursor.x, cursor.y, 34, "rgba(242,181,68,.35)");
+    ring(g, cursor.x, cursor.y, 19, "#f2b544", 3.2);
+    ring(g, cursor.x, cursor.y, 25, "rgba(255,217,138,.65)", 1.6, [5, 6]);
+    disc(g, cursor.x, cursor.y, 2.6, "#ffd98a");
+  }
+}
+
+/* ---------- main loop ---------- */
+function frame(now){
+  const t = now / 1000;
+  if (state.hintSpot && state.hintUntil && now > state.hintUntil) state.hintSpot = null;
+  if (state.cross && state.cross.until && now > state.cross.until) state.cross = null;
+  for (let p = 0; p < 2; p++){
+    paint(ctxs[p], p === 1, t);
+    drawOverlays(ctxs[p], p, t);
+  }
+  $("clock").textContent = fmt(elapsed());
+  requestAnimationFrame(frame);
+}
+
+/* ---------- guessing ---------- */
+function wakeClock(){
+  if (!state.clockRunning && !state.over){
+    state.clockRunning = true;
+    state.startedAt = performance.now();
+  }
+}
+function guess(panel, x, y){
+  if (state.over) return;
+  ensureAudio(); wakeClock();
+  const hit = SPOTS
+    .filter(s => !state.found.has(s.id))
+    .map(s => ({ s, d: Math.hypot(s.x - x, s.y - y) }))
+    .filter(o => o.d <= Math.max(o.s.r, 34))
+    .sort((a, b) => a.d - b.d)[0];
+
+  if (hit){
+    state.found.add(hit.s.id);
+    state.combo += 1;
+    const gained = 100 + (state.combo - 1) * 25;
+    state.score += gained;
+    if (state.hintSpot === hit.s.id) state.hintSpot = null;
+    state.cross = null;
+    tone(880, .18, "sine", .12); tone(1318, .26, "sine", .1, .09);
+    const left = SPOTS.length - state.found.size;
+    say(left
+      ? "Yes — <b>" + hit.s.label + "</b>. +" + gained + " points, " + left + " still hiding."
+      : "Yes — <b>" + hit.s.label + "</b>. That was the last one!");
+    refreshHud();
+    if (left === 0) win();
+    return;
+  }
+  /* clicking an already-found spot is free */
+  if (SPOTS.some(s => state.found.has(s.id) && Math.hypot(s.x - x, s.y - y) <= s.r)){
+    say("That one's already ringed — " + (SPOTS.length - state.found.size) + " to go.");
+    return;
+  }
+  state.misses += 1;
+  state.combo = 0;
+  state.penalty += 5;
+  state.score = Math.max(0, state.score - 20);
+  state.cross = { panel, x, y, until: performance.now() + 1600 };
+  const frameEl = $("frame" + panel);
+  frameEl.classList.remove("shake"); void frameEl.offsetWidth; frameEl.classList.add("shake");
+  tone(196, .22, "triangle", .12);
+  say("No difference there — <b>+5 seconds</b> on the clock.");
+  refreshHud();
+}
+
+panels.forEach((cv, panel) => {
+  cv.addEventListener("click", ev => {
+    const r = cv.getBoundingClientRect();
+    guess(panel, (ev.clientX - r.left) * W / r.width, (ev.clientY - r.top) * H / r.height);
+  });
+});
+
+/* ---------- hint / restart / win ---------- */
+function useHint(fromPreset){
+  if (state.over) return;
+  const next = SPOTS.find(s => !state.found.has(s.id));
+  if (!next) return;
+  if (!fromPreset){
+    if (state.hintsLeft <= 0){ say("No hints left — trust your eyes."); return; }
+    ensureAudio(); wakeClock();
+    state.hintsLeft -= 1;
+    state.score = Math.max(0, state.score - 30);
+    tone(1174, .2, "sine", .09);
+  }
+  state.hintSpot = next.id;
+  state.hintUntil = fromPreset ? 0 : performance.now() + 3000;
+  say("Hint: look inside the <b>golden ring</b> — something there doesn't match.");
+  refreshHud();
+}
+$("hintBtn").addEventListener("click", () => useHint(false));
+
+function win(){
+  state.over = true;
+  state.clockRunning = false;
+  const secs = elapsed();
+  const bonus = Math.max(0, 420 - secs) * 2;
+  state.score += bonus;
+  $("winLine").textContent = "Time " + fmt(secs) + " · Score " + state.score;
+  $("winDetail").textContent =
+    state.misses + (state.misses === 1 ? " mistake" : " mistakes") +
+    " · time bonus +" + bonus + " · hints left " + state.hintsLeft;
+  $("winCard").classList.add("show");
+  [659, 880, 1108, 1318].forEach((f, i) => tone(f, .34, "sine", .11, i * .13));
+  refreshHud();
+}
+function restart(){
+  state.found.clear();
+  state.misses = 0; state.score = 0; state.combo = 0;
+  state.hintsLeft = 3; state.hintSpot = null; state.cross = null;
+  state.over = false; state.baseSeconds = 0; state.penalty = 0;
+  state.clockRunning = true; state.startedAt = performance.now();
+  $("winCard").classList.remove("show");
+  say("Fresh canvas — ten differences are hiding again. A wrong guess costs <b>+5 seconds</b>.");
+  refreshHud();
+}
+$("restartBtn").addEventListener("click", restart);
+$("againBtn").addEventListener("click", restart);
+
+/* ---------- keyboard play ---------- */
+const cursor = { panel:0, x:320, y:270, visible:false };
+document.addEventListener("keydown", ev => {
+  const step = ev.shiftKey ? 4 : 16;
+  switch (ev.key){
+    case "ArrowLeft":  cursor.visible = true; cursor.x = Math.max(12, cursor.x - step); ev.preventDefault(); break;
+    case "ArrowRight": cursor.visible = true; cursor.x = Math.min(W - 12, cursor.x + step); ev.preventDefault(); break;
+    case "ArrowUp":    cursor.visible = true; cursor.y = Math.max(12, cursor.y - step); ev.preventDefault(); break;
+    case "ArrowDown":  cursor.visible = true; cursor.y = Math.min(H - 12, cursor.y + step); ev.preventDefault(); break;
+    case "Tab":        cursor.visible = true; cursor.panel = 1 - cursor.panel; ev.preventDefault(); break;
+    case "Enter": case " ":
+      if (cursor.visible){ guess(cursor.panel, cursor.x, cursor.y); ev.preventDefault(); }
+      break;
+    case "h": case "H": useHint(false); break;
+    case "r": case "R": restart(); break;
+  }
+});
+
+/* ---------- URL presets (screenshots / demos) ----------
+   ?found=N&time=S&miss=M&hint=1&cross=1&win=1 pre-plays part of a game.
+   The clock stays frozen at the preset time until the player acts. */
+(function applyPreset(){
+  if (!preset) return;
+  const foundN = Math.min(SPOTS.length, Math.max(0, parseInt(params.get("found") || "0", 10) || 0));
+  for (let i = 0; i < foundN; i++) state.found.add(SPOTS[i].id);
+  state.misses = Math.max(0, parseInt(params.get("miss") || "0", 10) || 0);
+  state.baseSeconds = Math.max(0, parseInt(params.get("time") || "0", 10) || 0);
+  state.score = Math.max(0, foundN * 125 - state.misses * 20);
+  state.combo = foundN;
+  state.clockRunning = false;
+  if (params.get("hint") === "1" && foundN < SPOTS.length){
+    state.hintsLeft = 2;
+    useHint(true);
+  }
+  if (params.get("cross") === "1")
+    state.cross = { panel:1, x:252, y:472, until:0 };
+  if (foundN > 0 && foundN < SPOTS.length)
+    say("Good eye so far — <b>" + (SPOTS.length - foundN) + " differences</b> still hiding in the harbor.");
+  refreshHud();
+  if (params.get("win") === "1" || foundN === SPOTS.length){
+    for (const s of SPOTS) state.found.add(s.id);
+    refreshHud();
+    win();
+  }
+})();
+
+refreshHud();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

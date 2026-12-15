@@ -1,0 +1,6 @@
+[
+  { "name": "1-found-3.jpg", "query": "?found=3&time=47&miss=0" },
+  { "name": "2-found-6-hint.jpg", "query": "?found=6&time=112&miss=1&hint=1" },
+  { "name": "3-found-8.jpg", "query": "?found=8&time=164&miss=2&cross=1" },
+  { "name": "4-win.jpg", "query": "?found=10&time=198&miss=2&win=1" }
+]
